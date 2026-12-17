@@ -1,16 +1,23 @@
 import { useState } from 'react';
-import { colors, compactInr, inr, space } from '@/theme';
-import { BarChart, Card, Progress, RowView, Screen, SectionTitle, Segmented, T } from '@/components/ui';
-import { planMix, platform, platformMonths, platformMrrTrend, revenueMix, whatsappUsage } from '@/data/mock';
+import { colors, compactInr, space } from '@/theme';
+import { BarChart, Card, ErrorState, Loading, Progress, RowView, Screen, SectionTitle, Segmented, T } from '@/components/ui';
+import { fetchSuperOverview } from '@/lib/firestoreApi';
+import { useQuery } from '@/lib/useQuery';
+import type { Overview } from '@/lib/types';
 
-const RANGE = ['6M', '9M', 'YTD'] as const;
+const RANGE = ['3M', '6M'] as const;
 
 export default function Revenue() {
-  const [range, setRange] = useState<(typeof RANGE)[number]>('9M');
-  const n = range === '6M' ? 6 : 9;
-  const total = revenueMix.reduce((a, r) => a + r.value, 0);
-  const gymsTotal = planMix.reduce((a, p) => a + p.gyms, 0);
-  const waMargin = whatsappUsage.billedToGyms - whatsappUsage.metaCost;
+  const [range, setRange] = useState<(typeof RANGE)[number]>('6M');
+  const { data: o, error, loading, reload } = useQuery<Overview>(fetchSuperOverview, []);
+
+  if (!o && loading) return <Loading dark />;
+  if (!o) return <ErrorState dark message={error ?? 'Could not load revenue'} onRetry={() => void reload()} />;
+
+  const n = range === '3M' ? 3 : 6;
+  const slice = o.mrrTrend.slice(-n);
+  const totalMix = o.revenueMix.reduce((a, r) => a + r.value, 0);
+  const gymsTotal = o.planMix.reduce((a, p) => a + p.gyms, 0);
 
   return (
     <Screen dark>
@@ -22,27 +29,27 @@ export default function Revenue() {
         <RowView style={{ justifyContent: 'space-between' }}>
           <div>
             <T size={13} color={colors.faint}>
-              MRR growth (₹ lakh)
+              Monthly recurring revenue
             </T>
             <T size={24} weight="extrabold" color={colors.white}>
-              {compactInr(platform.mrr)}
+              {compactInr(o.mrr)}
             </T>
           </div>
-          <div style={{ width: 150 }}>
+          <div style={{ width: 120 }}>
             <Segmented options={RANGE} value={range} onChange={setRange} dark />
           </div>
         </RowView>
-        <BarChart data={platformMrrTrend.slice(-n)} labels={platformMonths.slice(-n)} dark highlight={colors.violet} />
+        <BarChart data={slice.map((m) => m.total)} labels={slice.map((m) => m.label)} dark highlight={colors.violet} />
       </Card>
 
-      <SectionTitle title="Where the money comes from" dark />
+      <SectionTitle title="Revenue mix" dark />
       <Card dark style={{ gap: 14 }}>
-        <div style={{ display: 'flex', flexDirection: 'row', height: 14, borderRadius: 7, overflow: 'hidden' }}>
-          {revenueMix.map((r) => (
-            <div key={r.label} style={{ flex: r.value, backgroundColor: r.color }} />
-          ))}
+        <div style={{ display: 'flex', flexDirection: 'row', height: 14, borderRadius: 7, overflow: 'hidden', backgroundColor: colors.ink3 }}>
+          {totalMix > 0
+            ? o.revenueMix.map((r) => <div key={r.label} style={{ flex: Math.max(1, r.value), backgroundColor: r.color }} />)
+            : null}
         </div>
-        {revenueMix.map((r) => (
+        {o.revenueMix.map((r) => (
           <RowView key={r.label} style={{ justifyContent: 'space-between' }}>
             <RowView gap={10}>
               <div style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: r.color }} />
@@ -52,7 +59,7 @@ export default function Revenue() {
             </RowView>
             <RowView gap={10}>
               <T size={12} color={colors.faint}>
-                {Math.round((r.value / total) * 100)}%
+                {totalMix > 0 ? Math.round((r.value / totalMix) * 100) : 0}%
               </T>
               <T size={14} color={colors.white} weight="bold" style={{ minWidth: 70, textAlign: 'right' }}>
                 {compactInr(r.value)}
@@ -62,49 +69,41 @@ export default function Revenue() {
         ))}
       </Card>
 
-      <SectionTitle title="Plan mix" dark />
+      <SectionTitle title="Plan distribution" dark />
       <Card dark style={{ gap: 14 }}>
-        {planMix.map((p, i) => (
+        {o.planMix.map((p, i) => (
           <div key={p.plan} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <RowView style={{ justifyContent: 'space-between' }}>
               <T size={14} color={colors.white} weight="semibold">
                 {p.plan}
               </T>
               <T size={13} color={colors.faint}>
-                {p.gyms} gyms
+                {p.gyms} gym{p.gyms === 1 ? '' : 's'}
               </T>
             </RowView>
-            <Progress value={p.gyms / gymsTotal} color={[colors.blue, colors.lime, colors.violet][i]} track={colors.ink3} />
+            <Progress value={gymsTotal > 0 ? p.gyms / gymsTotal : 0} color={[colors.blue, colors.lime, colors.violet][i % 3]} track={colors.ink3} />
           </div>
         ))}
       </Card>
 
-      <SectionTitle title="WhatsApp pass-through" dark />
+      <SectionTitle title="Platform volume" dark />
       <Card dark style={{ gap: 10 }}>
         <RowView style={{ justifyContent: 'space-between' }}>
-          <T color={colors.faint}>Messages sent (Dec)</T>
+          <T color={colors.faint}>Member dues collected (this month)</T>
           <T weight="bold" color={colors.white}>
-            {whatsappUsage.messages.toLocaleString('en-IN')}
+            {compactInr(o.duesCollectedThisMonth)}
           </T>
         </RowView>
         <RowView style={{ justifyContent: 'space-between' }}>
-          <T color={colors.faint}>Paid to Meta</T>
+          <T color={colors.faint}>Store GMV (all time)</T>
           <T weight="bold" color={colors.white}>
-            {inr(whatsappUsage.metaCost)}
+            {compactInr(o.storeGmv)}
           </T>
         </RowView>
         <RowView style={{ justifyContent: 'space-between' }}>
-          <T color={colors.faint}>Billed to gyms</T>
-          <T weight="bold" color={colors.white}>
-            {inr(whatsappUsage.billedToGyms)}
-          </T>
-        </RowView>
-        <RowView style={{ justifyContent: 'space-between' }}>
-          <T weight="bold" color={colors.white}>
-            Margin
-          </T>
+          <T color={colors.faint}>WhatsApp messages logged (this month)</T>
           <T weight="extrabold" color={colors.lime}>
-            {inr(waMargin)} · {Math.round((waMargin / whatsappUsage.billedToGyms) * 100)}%
+            {o.whatsappMessages.toLocaleString('en-IN')}
           </T>
         </RowView>
       </Card>

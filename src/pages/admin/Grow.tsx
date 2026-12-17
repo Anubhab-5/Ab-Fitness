@@ -2,20 +2,26 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowUpRight, Layers, Store, Zap } from 'lucide-react';
 import { colors, compactMoney, radius, space } from '@/theme';
 import { Badge, Card, IconTile, InstagramIcon, Progress, RowView, Screen, T } from '@/components/ui';
-import { socialStats } from '@/data/mock';
-import { useApi } from '@/lib/useApi';
+import { fetchAutomations, fetchPlans, fetchSocialPosts, fetchStorePage } from '@/lib/firestoreApi';
 import { useSession } from '@/lib/session';
-import type { Automation, Plan, StorePage } from '@/lib/types';
+import { useQuery } from '@/lib/useQuery';
 
 export default function Grow() {
   const navigate = useNavigate();
   const { me } = useSession();
-  const cur = me?.gym?.currency ?? 'INR';
-  const automations = useApi<Automation[]>('/gym/automations').data ?? [];
-  const plans = useApi<Plan[]>('/gym/plans').data ?? [];
-  const store = useApi<StorePage>('/gym/products').data;
+  const gym = me?.gym ?? null;
+  const cur = gym?.currency ?? 'INR';
+
+  const automations = useQuery(gym ? () => fetchAutomations(gym.id) : null, [gym?.id]).data ?? [];
+  const plans = useQuery(gym ? () => fetchPlans(gym.id) : null, [gym?.id]).data ?? [];
+  const store = useQuery(gym ? () => fetchStorePage(gym) : null, [gym?.id, gym?.plan]).data;
+  const posts = useQuery(gym ? () => fetchSocialPosts(gym.id) : null, [gym?.id]).data ?? [];
+
   const activeAuto = automations.filter((a) => a.enabled).length;
   const popular = plans.find((p) => p.popular);
+  const needsApproval = posts.filter((p) => p.status === 'Needs approval').length;
+  const totalViews = posts.reduce((a, p) => a + p.views, 0);
+  const scheduledOrPosted = posts.filter((p) => p.status === 'Scheduled' || p.status === 'Posted').length;
 
   return (
     <Screen>
@@ -57,10 +63,10 @@ export default function Grow() {
               </div>
               <div>
                 <T size={16} weight="extrabold" color={colors.white}>
-                  Social
+                  Social calendar
                 </T>
                 <T size={12} color="rgba(255,255,255,0.8)">
-                  @{me?.gym?.instagramHandle || 'ironpulse.fitness'} · Social Plus
+                  {gym?.instagramHandle ? `@${gym.instagramHandle}` : 'Connect @handle in Social'}
                 </T>
               </div>
             </RowView>
@@ -69,26 +75,26 @@ export default function Grow() {
           <RowView gap={24}>
             <div>
               <T size={24} weight="extrabold" color={colors.white}>
-                {socialStats.followers.toLocaleString('en-IN')}
+                {posts.length}
               </T>
               <T size={12} color="rgba(255,255,255,0.8)">
-                followers · +{socialStats.followersDelta}%
+                posts in queue
               </T>
             </div>
             <div>
               <T size={24} weight="extrabold" color={colors.white}>
-                {(socialStats.reach / 1000).toFixed(1)}k
+                {totalViews >= 1000 ? `${(totalViews / 1000).toFixed(1)}k` : totalViews}
               </T>
               <T size={12} color="rgba(255,255,255,0.8)">
-                reach · +{socialStats.reachDelta}%
+                tracked views
               </T>
             </div>
           </RowView>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <T size={12} color={colors.white} weight="semibold">
-              {socialStats.reelsThisMonth} of {socialStats.reelsQuota} reels this month · 1 needs your approval
+              {scheduledOrPosted} scheduled or posted · {needsApproval} awaiting approval
             </T>
-            <Progress value={socialStats.reelsThisMonth / socialStats.reelsQuota} color={colors.white} track="rgba(255,255,255,0.25)" />
+            <Progress value={posts.length ? scheduledOrPosted / posts.length : 0} color={colors.white} track="rgba(255,255,255,0.25)" />
           </div>
         </div>
       </Card>

@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { colors, inr } from '@/theme';
+import { colors, money } from '@/theme';
 import type { TenantGym } from '@/lib/types';
 import { Avatar, Badge, Card, Progress, RowView, T } from './ui';
 
@@ -31,7 +31,7 @@ export function TenantCard({ g }: { g: TenantGym }) {
         </RowView>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 2 }}>
           <T size={14} weight="extrabold" color={colors.white}>
-            {inr(g.mrr)}
+            {money(g.mrr, g.currency)}
           </T>
           <T size={11} color={colors.faint}>
             /mo

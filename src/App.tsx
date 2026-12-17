@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Loading } from '@/components/ui';
 import { homeFor } from '@/lib/routes';
 import { SessionProvider, useSession } from '@/lib/session';
@@ -33,40 +34,42 @@ function HomeRedirect() {
 
 export default function App() {
   return (
-    <SessionProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<HomeRedirect />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/onboarding" element={<Onboarding />} />
+    <ErrorBoundary>
+      <SessionProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/" element={<HomeRedirect />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/onboarding" element={<Onboarding />} />
 
-          <Route path="/admin" element={<AdminLayout />}>
-            <Route index element={<Dashboard />} />
-            <Route path="members" element={<Members />} />
-            <Route path="payments" element={<Payments />} />
-            <Route path="grow" element={<Grow />} />
-            <Route path="settings" element={<Settings />} />
-            <Route path="add-member" element={<AddMember />} />
-            <Route path="automations" element={<Automations />} />
-            <Route path="checkin" element={<CheckIn />} />
-            <Route path="member/:id" element={<MemberDetail />} />
-            <Route path="plans" element={<Plans />} />
-            <Route path="social" element={<Social />} />
-            <Route path="store" element={<StoreScreen />} />
-          </Route>
+            <Route path="/admin" element={<AdminLayout />}>
+              <Route index element={<Dashboard />} />
+              <Route path="members" element={<Members />} />
+              <Route path="payments" element={<Payments />} />
+              <Route path="grow" element={<Grow />} />
+              <Route path="settings" element={<Settings />} />
+              <Route path="add-member" element={<AddMember />} />
+              <Route path="automations" element={<Automations />} />
+              <Route path="checkin" element={<CheckIn />} />
+              <Route path="member/:id" element={<MemberDetail />} />
+              <Route path="plans" element={<Plans />} />
+              <Route path="social" element={<Social />} />
+              <Route path="store" element={<StoreScreen />} />
+            </Route>
 
-          <Route path="/super" element={<SuperLayout />}>
-            <Route index element={<SuperOverview />} />
-            <Route path="gyms" element={<Gyms />} />
-            <Route path="revenue" element={<Revenue />} />
-            <Route path="ops" element={<Ops />} />
-            <Route path="settings" element={<SuperSettings />} />
-            <Route path="gym/:id" element={<GymDetail />} />
-          </Route>
+            <Route path="/super" element={<SuperLayout />}>
+              <Route index element={<SuperOverview />} />
+              <Route path="gyms" element={<Gyms />} />
+              <Route path="revenue" element={<Revenue />} />
+              <Route path="ops" element={<Ops />} />
+              <Route path="settings" element={<SuperSettings />} />
+              <Route path="gym/:id" element={<GymDetail />} />
+            </Route>
 
-          <Route path="*" element={<HomeRedirect />} />
-        </Routes>
-      </BrowserRouter>
-    </SessionProvider>
+            <Route path="*" element={<HomeRedirect />} />
+          </Routes>
+        </BrowserRouter>
+      </SessionProvider>
+    </ErrorBoundary>
   );
 }

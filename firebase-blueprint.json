@@ -1,0 +1,311 @@
+{
+  "entities": {
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Operational user profile without sensitive contact PII",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "owner", "staff"] },
+        "gymId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Isolated user PII (email, phone)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "Gym": {
+      "title": "Gym",
+      "description": "Tenant gym business record",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "branch": { "type": "string", "maxLength": 80 },
+        "gstin": { "type": "string", "maxLength": 24 },
+        "country": { "type": "string", "enum": ["India", "UAE"] },
+        "currency": { "type": "string", "enum": ["INR", "AED"] },
+        "plan": { "type": "string", "enum": ["Starter", "Growth", "Pro"] },
+        "status": { "type": "string", "enum": ["Active", "Trial", "Past due", "Suspended"] },
+        "addons": { "type": "array", "description": "Bounded add-on keys (max 10)" },
+        "mrr": { "type": "number" },
+        "whatsappCredit": { "type": "number" },
+        "whatsappUsed": { "type": "number" },
+        "instagramHandle": { "type": "string", "maxLength": 64 },
+        "language": { "type": "string", "enum": ["English", "العربية", "हिंदी"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "ownerName", "name", "city", "country", "currency", "plan", "status", "addons", "mrr", "whatsappCredit", "whatsappUsed", "language", "createdAt", "updatedAt"]
+    },
+    "Plan": {
+      "title": "Plan",
+      "description": "Gym membership plan",
+      "type": "object",
+      "properties": {
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "price": { "type": "number" },
+        "durationDays": { "type": "number" },
+        "durationLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "popular": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gymId", "name", "price", "durationDays", "durationLabel", "popular", "active", "createdAt", "updatedAt"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Gym member record",
+      "type": "object",
+      "properties": {
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 8, "maxLength": 20, "pattern": "^\\+(91\\d{10}|971\\d{8,9})$" },
+        "planId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "joinedAt": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "expiresAt": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "frozen": { "type": "boolean" },
+        "autopay": { "type": "boolean" },
+        "trainer": { "type": "string", "maxLength": 80 },
+        "goal": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gymId", "name", "phone", "planId", "joinedAt", "expiresAt", "frozen", "autopay", "trainer", "goal", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Membership payment ledger entry",
+      "type": "object",
+      "properties": {
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "planId": { "type": "string", "maxLength": 128 },
+        "planName": { "type": "string", "maxLength": 80 },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["UPI AutoPay", "UPI", "Card", "Cash"] },
+        "status": { "type": "string", "enum": ["Paid", "Failed", "Pending"] },
+        "paidAt": { "type": "string", "minLength": 19, "maxLength": 19 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gymId", "memberId", "memberName", "planName", "amount", "method", "status", "paidAt", "createdAt", "updatedAt"]
+    },
+    "Checkin": {
+      "title": "Checkin",
+      "description": "Member check-in event",
+      "type": "object",
+      "properties": {
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "at": { "type": "string", "minLength": 19, "maxLength": 19 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gymId", "memberId", "memberName", "at", "createdAt"]
+    },
+    "WeightLog": {
+      "title": "WeightLog",
+      "description": "Member body weight measurement log",
+      "type": "object",
+      "properties": {
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "weightKg": { "type": "number" },
+        "loggedAt": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gymId", "memberId", "weightKg", "loggedAt", "createdAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Monthly operating expense",
+      "type": "object",
+      "properties": {
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "amount": { "type": "number" },
+        "month": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gymId", "label", "amount", "month", "createdAt"]
+    },
+    "Automation": {
+      "title": "Automation",
+      "description": "Gym automation rule configuration and usage",
+      "type": "object",
+      "properties": {
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "key": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "trigger": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "channel": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "tone": { "type": "string", "enum": ["lime", "violet", "blue", "amber", "green", "red"] },
+        "enabled": { "type": "boolean" },
+        "sentThisMonth": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gymId", "key", "title", "trigger", "channel", "tone", "enabled", "sentThisMonth", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Gym store product",
+      "type": "object",
+      "properties": {
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "price": { "type": "number" },
+        "stock": { "type": "number" },
+        "sold": { "type": "number" },
+        "color": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gymId", "name", "category", "price", "stock", "sold", "color", "active", "createdAt", "updatedAt"]
+    },
+    "StoreOrder": {
+      "title": "StoreOrder",
+      "description": "Completed gym store product sale",
+      "type": "object",
+      "properties": {
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "quantity": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "soldAt": { "type": "string", "minLength": 19, "maxLength": 19 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gymId", "productId", "productName", "quantity", "unitPrice", "totalAmount", "soldAt", "createdAt"]
+    },
+    "SocialPost": {
+      "title": "SocialPost",
+      "description": "Instagram / Social content calendar item",
+      "type": "object",
+      "properties": {
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "caption": { "type": "string", "maxLength": 500 },
+        "type": { "type": "string", "enum": ["Reel", "Post", "Story"] },
+        "scheduledDate": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "status": { "type": "string", "enum": ["Scheduled", "Needs approval", "Editing", "Posted"] },
+        "views": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gymId", "gymName", "title", "caption", "type", "scheduledDate", "status", "views", "createdAt", "updatedAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Gym staff member and role directory entry",
+      "type": "object",
+      "properties": {
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "roleTitle": { "type": "string", "enum": ["Manager", "Front desk", "Trainer"] },
+        "email": { "type": "string", "maxLength": 160 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gymId", "name", "roleTitle", "email", "active", "createdAt", "updatedAt"]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Super admin feature flags and subscription pricing configuration",
+      "type": "object",
+      "properties": {
+        "socialAuto": { "type": "boolean" },
+        "arabic": { "type": "boolean" },
+        "marketplace": { "type": "boolean" },
+        "whiteLabel": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["socialAuto", "arabic", "marketplace", "whiteLabel", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublic" },
+      "description": "User role and assigned gym mapping"
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Private PII (email, phone) strictly accessible by owner/admin"
+    },
+    "/gyms/{gymId}": {
+      "schema": { "$ref": "#/entities/Gym" },
+      "description": "Tenant gym business records"
+    },
+    "/gyms/{gymId}/plans/{planId}": {
+      "schema": { "$ref": "#/entities/Plan" },
+      "description": "Membership plans for a gym"
+    },
+    "/gyms/{gymId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Members belonging to a gym"
+    },
+    "/gyms/{gymId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Membership payments for a gym"
+    },
+    "/gyms/{gymId}/checkins/{checkinId}": {
+      "schema": { "$ref": "#/entities/Checkin" },
+      "description": "Check-in logs for a gym"
+    },
+    "/gyms/{gymId}/weightLogs/{logId}": {
+      "schema": { "$ref": "#/entities/WeightLog" },
+      "description": "Body weight tracking logs for gym members"
+    },
+    "/gyms/{gymId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Monthly operating expenses for a gym"
+    },
+    "/gyms/{gymId}/automations/{automationId}": {
+      "schema": { "$ref": "#/entities/Automation" },
+      "description": "WhatsApp and automation settings for a gym"
+    },
+    "/gyms/{gymId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Gym store product catalog"
+    },
+    "/gyms/{gymId}/storeOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/StoreOrder" },
+      "description": "Gym store completed sales"
+    },
+    "/gyms/{gymId}/socialPosts/{postId}": {
+      "schema": { "$ref": "#/entities/SocialPost" },
+      "description": "Social media content calendar posts"
+    },
+    "/gyms/{gymId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Gym staff directory"
+    },
+    "/platformConfig/{docId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Global platform feature flags managed by super admin"
+    }
+  }
+}

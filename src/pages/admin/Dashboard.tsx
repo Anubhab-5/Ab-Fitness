@@ -21,10 +21,11 @@ import {
   StatCard,
   T,
 } from '@/components/ui';
-import { statusTone } from '@/data/mock';
-import { useApi } from '@/lib/useApi';
+import { fetchDashboardData } from '@/lib/firestoreApi';
+import { statusTone } from '@/lib/gymMath';
 import { useSession } from '@/lib/session';
 import type { Dashboard as DashboardData } from '@/lib/types';
+import { useQuery } from '@/lib/useQuery';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -36,10 +37,11 @@ function greeting() {
 export default function Dashboard() {
   const navigate = useNavigate();
   const { me } = useSession();
-  const { data: d, error, loading, reload } = useApi<DashboardData>('/gym/dashboard');
+  const gym = me?.gym ?? null;
+  const { data: d, error, loading, reload } = useQuery<DashboardData>(gym ? () => fetchDashboardData(gym) : null, [gym?.id, gym?.whatsappUsed, gym?.plan]);
 
   if (!d && loading) return <Loading />;
-  if (!d) return <ErrorState message={error ?? 'Could not load'} onRetry={reload} />;
+  if (!d) return <ErrorState message={error ?? 'Could not load dashboard'} onRetry={() => void reload()} />;
 
   const cur = d.gym.currency;
   const firstName = (me?.role === 'super_admin' ? d.gym.ownerName : me?.name)?.split(' ')[0] || 'there';
@@ -69,18 +71,21 @@ export default function Dashboard() {
                 {greeting()}
               </T>
               <T size={20} weight="extrabold">
-                {firstName} 👋
+                {firstName}
               </T>
             </div>
           </RowView>
-          <IconBtn icon={Bell} badge={d.attention.length > 0} onPress={() => navigate('/admin/automations')} />
+          <IconBtn icon={Bell} ariaLabel="Open automations" badge={d.attention.length > 0} onPress={() => navigate('/admin/automations')} />
         </RowView>
 
         {d.gym.status === 'Trial' || d.gym.status === 'Past due' ? (
-          <Card style={{ backgroundColor: d.gym.status === 'Trial' ? colors.violetSoft : colors.amberSoft, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Card
+            onPress={() => navigate('/admin/settings')}
+            style={{ backgroundColor: d.gym.status === 'Trial' ? colors.violetSoft : colors.amberSoft, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+          >
             <Zap size={18} color={d.gym.status === 'Trial' ? colors.violet : '#B45309'} />
             <T size={13} weight="semibold" color={d.gym.status === 'Trial' ? colors.violet : '#B45309'} style={{ flex: 1 }}>
-              {d.gym.status === 'Trial' ? 'You’re on the free trial. Pick a plan any time in Settings.' : 'Your Uplift payment is overdue. Please update billing in Settings.'}
+              {d.gym.status === 'Trial' ? 'You’re on the free trial. Pick a plan anytime in Settings.' : 'Your Uplift payment is overdue. Update billing in Settings.'}
             </T>
           </Card>
         ) : null}
@@ -205,7 +210,7 @@ export default function Dashboard() {
         <Card padded={false} style={{ paddingLeft: space.lg, paddingRight: space.lg, paddingTop: 4, paddingBottom: 4 }}>
           {d.attention.length === 0 ? (
             <T color={colors.muted} style={{ paddingTop: 16, paddingBottom: 16 }} align="center">
-              Nobody is due. Nice.
+              Nobody is due right now.
             </T>
           ) : (
             d.attention.map((m, i) => (

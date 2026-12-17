@@ -1,70 +1,89 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, apiAuth } from './api';
-import { storage } from './storage';
+import { onAuthStateChanged, signInWithPopup, signOut as fbSignOut, type User } from 'firebase/auth';
+import { auth, googleProvider } from '@/firebase';
+import { ensureUserProfile, fetchGymById } from './firestoreApi';
 import type { Gym, Me } from './types';
 
 type Session = {
   ready: boolean;
+  firebaseUser: User | null;
   me: Me | null;
   actingGym: Gym | null;
-  signIn: (token: string, me: Me) => Promise<void>;
+  signInWithGoogle: () => Promise<Me>;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
   actAsGym: (gym: Gym | null) => void;
 };
 
 const Ctx = createContext<Session | null>(null);
-const TOKEN_KEY = 'uplift.token';
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [me, setMe] = useState<Me | null>(null);
-  const [actingGym, setActingGym] = useState<Session['actingGym']>(null);
-
-  const signOut = useCallback(async () => {
-    apiAuth.setToken(null);
-    apiAuth.setActingGym(null);
-    setActingGym(null);
-    setMe(null);
-    await storage.remove(TOKEN_KEY);
-  }, []);
+  const [actingGym, setActingGym] = useState<Gym | null>(null);
 
   useEffect(() => {
-    apiAuth.onUnauthorized(() => void signOut());
-    (async () => {
-      const saved = await storage.get(TOKEN_KEY);
-      if (saved) {
-        apiAuth.setToken(saved);
-        try {
-          setMe(await api<Me>('/auth/me'));
-        } catch {
-          await signOut();
-        }
+    const unsub = onAuthStateChanged(auth, async (u) => {
+      setFirebaseUser(u);
+      if (!u) {
+        setMe(null);
+        setActingGym(null);
+        setReady(true);
+        return;
       }
-      setReady(true);
-    })();
-  }, [signOut]);
+      try {
+        const profile = await ensureUserProfile(u);
+        setMe(profile);
+      } catch (err) {
+        console.error('Failed loading user profile:', err);
+        setMe(null);
+      } finally {
+        setReady(true);
+      }
+    });
+    return unsub;
+  }, []);
+
+  const signInWithGoogle = useCallback(async () => {
+    const cred = await signInWithPopup(auth, googleProvider);
+    const profile = await ensureUserProfile(cred.user);
+    setFirebaseUser(cred.user);
+    setMe(profile);
+    return profile;
+  }, []);
+
+  const signOut = useCallback(async () => {
+    setActingGym(null);
+    setMe(null);
+    await fbSignOut(auth);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const current = auth.currentUser;
+    if (!current) return;
+    const profile = await ensureUserProfile(current);
+    setMe(profile);
+    if (actingGym) {
+      const updated = await fetchGymById(actingGym.id).catch(() => null);
+      if (updated) setActingGym(updated);
+    }
+  }, [actingGym]);
 
   const value = useMemo<Session>(
     () => ({
       ready,
-      me: me && actingGym ? { ...me, gym: actingGym } : me,
+      firebaseUser,
+      me: me && actingGym ? { ...me, gym: actingGym, needsGym: false } : me,
       actingGym,
-      async signIn(token, profile) {
-        apiAuth.setToken(token);
-        await storage.set(TOKEN_KEY, token);
-        setMe(profile);
-      },
+      signInWithGoogle,
       signOut,
-      async refresh() {
-        setMe(await api<Me>('/auth/me'));
-      },
+      refresh,
       actAsGym(gym) {
-        apiAuth.setActingGym(gym?.id ?? null);
         setActingGym(gym);
       },
     }),
-    [ready, me, actingGym, signOut],
+    [ready, firebaseUser, me, actingGym, signInWithGoogle, signOut, refresh],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

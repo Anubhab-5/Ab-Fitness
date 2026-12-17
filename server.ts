@@ -2,7 +2,6 @@ import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createServer as createViteServer } from 'vite';
-import { createApiRouter } from './server/routes';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const isProd = process.env.NODE_ENV === 'production';
@@ -12,7 +11,6 @@ async function start() {
   app.use(express.json());
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
-  app.use('/api', createApiRouter());
 
   if (isProd) {
     const distDir = path.resolve(import.meta.dirname, 'dist');

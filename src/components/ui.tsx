@@ -124,7 +124,7 @@ export function PageHeader({ title, subtitle, right, dark }: { title: string; su
   const navigate = useNavigate();
   return (
     <RowView style={{ marginBottom: space.lg, gap: space.md }}>
-      <IconBtn icon={ChevronLeft} onPress={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))} dark={dark} />
+      <IconBtn icon={ChevronLeft} ariaLabel="Go back" onPress={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))} dark={dark} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <T size={20} weight="extrabold" color={dark ? colors.white : colors.text} numberOfLines={1}>
           {title}
@@ -313,10 +313,11 @@ export function Button({
   );
 }
 
-export function IconBtn({ icon: Icon, onPress, dark, badge }: { icon: LucideIcon; onPress?: () => void; dark?: boolean; badge?: boolean }) {
+export function IconBtn({ icon: Icon, onPress, dark, badge, ariaLabel }: { icon: LucideIcon; onPress?: () => void; dark?: boolean; badge?: boolean; ariaLabel?: string }) {
   return (
     <button
       type="button"
+      aria-label={ariaLabel}
       onClick={onPress}
       className="cursor-pointer transition-opacity active:opacity-70"
       style={{
@@ -403,20 +404,24 @@ export function Field({
   onChangeText,
   placeholder,
   keyboardType,
+  id,
 }: {
   label: string;
   value: string;
   onChangeText: (s: string) => void;
   placeholder?: string;
   keyboardType?: 'default' | 'phone-pad' | 'email-address' | 'numeric';
+  id?: string;
 }) {
-  const inputType = keyboardType === 'email-address' ? 'email' : keyboardType === 'phone-pad' ? 'tel' : keyboardType === 'numeric' ? 'text' : 'text';
+  const inputType = keyboardType === 'email-address' ? 'email' : keyboardType === 'phone-pad' ? 'tel' : 'text';
+  const inputId = id ?? `field-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <T size={13} weight="semibold" color={colors.muted}>
+      <label htmlFor={inputId} style={{ fontWeight: fontWeights.semibold, fontSize: 13, color: colors.muted }}>
         {label}
-      </T>
+      </label>
       <input
+        id={inputId}
         type={inputType}
         inputMode={keyboardType === 'numeric' ? 'numeric' : keyboardType === 'phone-pad' ? 'tel' : undefined}
         value={value}
@@ -522,10 +527,13 @@ export function Chips<T extends string>({ options, value, onChange, dark }: { op
   );
 }
 
-export function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+export function Toggle({ value, onChange, ariaLabel }: { value: boolean; onChange: (v: boolean) => void; ariaLabel?: string }) {
   return (
     <button
       type="button"
+      role="switch"
+      aria-checked={value}
+      aria-label={ariaLabel}
       onClick={() => onChange(!value)}
       className="cursor-pointer transition-colors"
       style={{
@@ -901,6 +909,55 @@ export function Notice({ text, tone = 'red' }: { text: string; tone?: Tone }) {
       <T size={13} weight="semibold" color={t.fg}>
         {text}
       </T>
+    </div>
+  );
+}
+
+export function ConfirmModal({
+  open,
+  title,
+  message,
+  confirmLabel = 'Confirm',
+  onConfirm,
+  onCancel,
+  busy,
+}: {
+  open: boolean;
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+  busy?: boolean;
+}) {
+  if (!open) return null;
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        backgroundColor: 'rgba(11, 13, 18, 0.65)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: space.xl,
+        zIndex: 100,
+      }}
+    >
+      <Card style={{ maxWidth: 420, width: '100%', gap: space.md }}>
+        <T size={18} weight="extrabold">
+          {title}
+        </T>
+        <T size={14} color={colors.muted}>
+          {message}
+        </T>
+        <RowView gap={10} style={{ justifyContent: 'flex-end', marginTop: 4 }}>
+          <Button label="Cancel" small variant="outline" onPress={onCancel} />
+          <Button label={busy ? 'Working…' : confirmLabel} small variant="dark" onPress={onConfirm} />
+        </RowView>
+      </Card>
     </div>
   );
 }

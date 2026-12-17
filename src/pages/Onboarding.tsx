@@ -1,17 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { ArrowRight, Sparkles } from 'lucide-react';
 import { colors, space } from '@/theme';
 import { Button, Card, Field, Loading, Notice, RowView, Screen, Segmented, T } from '@/components/ui';
 import { Logo } from '@/components/Logo';
-import { api } from '@/lib/api';
+import { createGymOnboarding } from '@/lib/firestoreApi';
+import { gymOnboardingSchema } from '@/lib/gymMath';
 import { useSession } from '@/lib/session';
-import type { Me } from '@/lib/types';
 
 const COUNTRIES = ['India', 'UAE'] as const;
 
 export default function Onboarding() {
-  const { ready, me, refresh, signOut } = useSession();
+  const { ready, firebaseUser, me, refresh, signOut, actAsGym } = useSession();
   const navigate = useNavigate();
   const [gymName, setGymName] = useState('');
   const [ownerName, setOwnerName] = useState('');
@@ -20,15 +20,28 @@ export default function Onboarding() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (me?.name && !ownerName) setOwnerName(me.name);
+  }, [me?.name, ownerName]);
+
   if (!ready) return <Loading />;
-  if (!me) return <Navigate to="/login" replace />;
-  if (!me.needsGym) return <Navigate to="/" replace />;
+  if (!me || !firebaseUser) return <Navigate to="/login" replace />;
+  if (me.role !== 'super_admin' && !me.needsGym) return <Navigate to="/admin" replace />;
 
   async function create() {
     setBusy(true);
     setError(null);
+    const parsed = gymOnboardingSchema.safeParse({ gymName, ownerName, city, country });
+    if (!parsed.success) {
+      setError(parsed.error.issues.map((i) => i.message).join('\n'));
+      setBusy(false);
+      return;
+    }
     try {
-      await api<Me>('/auth/gym', { method: 'POST', body: { gymName, ownerName, city, country } });
+      const gym = await createGymOnboarding(firebaseUser!.uid, parsed.data);
+      if (me!.role === 'super_admin') {
+        actAsGym(gym);
+      }
       await refresh();
       navigate('/admin', { replace: true });
     } catch (e) {
@@ -45,13 +58,13 @@ export default function Onboarding() {
         <RowView gap={6}>
           <Sparkles size={16} color={colors.violet} />
           <T size={13} weight="bold" color={colors.violet}>
-            14-day free trial · no card needed
+            14-day free trial · instant setup
           </T>
         </RowView>
         <T size={28} weight="extrabold" style={{ lineHeight: '34px' }}>
           Set up your gym
         </T>
-        <T color={colors.muted}>We’ll add starter plans and switch on WhatsApp reminders for you. You can change everything later.</T>
+        <T color={colors.muted}>We’ll add starter plans and enable WhatsApp automation templates for you. Everything is editable anytime.</T>
       </div>
       <Card style={{ gap: space.md }}>
         <Field label="Gym name" value={gymName} onChangeText={setGymName} placeholder="e.g. Iron Pulse Fitness" />
@@ -66,7 +79,11 @@ export default function Onboarding() {
       </Card>
       {error ? <Notice text={error} /> : null}
       <Button label={busy ? 'Creating…' : 'Create my gym'} icon={ArrowRight} full onPress={() => void create()} />
-      <Button label="Use a different number" variant="ghost" full onPress={() => void signOut().then(() => navigate('/login', { replace: true }))} />
+      {me.role === 'super_admin' ? (
+        <Button label="Back to HQ" variant="ghost" full onPress={() => navigate('/super', { replace: true })} />
+      ) : (
+        <Button label="Use a different account" variant="ghost" full onPress={() => void signOut().then(() => navigate('/login', { replace: true }))} />
+      )}
     </Screen>
   );
 }

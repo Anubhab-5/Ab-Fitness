@@ -1,11 +1,16 @@
-export type Role = 'super_admin' | 'owner' | 'staff' | 'member';
+export type Role = 'super_admin' | 'owner' | 'staff';
+export type PayMethod = 'UPI AutoPay' | 'UPI' | 'Card' | 'Cash';
 export type MemberStatus = 'Active' | 'Due soon' | 'Overdue' | 'Expired' | 'Frozen';
+export type Language = 'English' | 'العربية' | 'हिंदी';
 
 export type Gym = {
-  id: number;
+  id: string;
+  ownerUid: string;
+  ownerName: string;
   name: string;
   city: string;
   branch: string;
+  gstin?: string;
   country: 'India' | 'UAE';
   currency: 'INR' | 'AED';
   plan: 'Starter' | 'Growth' | 'Pro';
@@ -15,13 +20,51 @@ export type Gym = {
   whatsappCredit: number;
   whatsappUsed: number;
   instagramHandle: string | null;
-  ownerName?: string;
+  language: Language;
+  createdAt: string;
 };
 
-export type Me = { id: number; name: string; phone: string; role: Role; gym: Gym | null; needsGym: boolean };
+export type Me = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: Role;
+  gym: Gym | null;
+  needsGym: boolean;
+};
+
+export type PlanRecord = {
+  id: string;
+  gymId: string;
+  name: string;
+  price: number;
+  durationDays: number;
+  durationLabel: string;
+  popular: boolean;
+  active: boolean;
+};
+
+export type Plan = PlanRecord & {
+  members: number;
+};
+
+export type MemberRecord = {
+  id: string;
+  gymId: string;
+  name: string;
+  phone: string;
+  planId: string;
+  joinedAt: string;
+  expiresAt: string;
+  frozen: boolean;
+  autopay: boolean;
+  trainer: string;
+  goal: string;
+};
 
 export type MemberCard = {
-  id: number;
+  id: string;
   name: string;
   phone: string;
   plan: string;
@@ -35,15 +78,52 @@ export type MemberCard = {
   streak?: number;
 };
 
+export type PaymentRecord = {
+  id: string;
+  gymId: string;
+  memberId: string;
+  memberName: string;
+  planId: string | null;
+  planName: string;
+  amount: number;
+  method: PayMethod;
+  status: 'Paid' | 'Failed' | 'Pending';
+  paidAt: string;
+};
+
+export type CheckinRecord = {
+  id: string;
+  gymId: string;
+  memberId: string;
+  memberName: string;
+  at: string;
+};
+
+export type WeightLogRecord = {
+  id: string;
+  gymId: string;
+  memberId: string;
+  weightKg: number;
+  loggedAt: string;
+};
+
+export type ExpenseRecord = {
+  id: string;
+  gymId: string;
+  label: string;
+  amount: number;
+  month: string;
+};
+
 export type MemberDetail = MemberCard & {
   joined: string;
   frozen: boolean;
-  planId: number;
+  planId: string;
   planPrice: number;
   visitsThisMonth: number;
   streak: number;
-  weights: number[];
-  payments: { id: number; amount: number; method: string; status: 'Paid' | 'Failed' | 'Pending'; date: string }[];
+  weights: WeightLogRecord[];
+  payments: { id: string; amount: number; method: PayMethod; status: 'Paid' | 'Failed' | 'Pending'; date: string }[];
 };
 
 export type Dashboard = {
@@ -64,34 +144,39 @@ export type Dashboard = {
   whatsapp: { used: number; credit: number; messages: number };
 };
 
-export type Plan = { id: number; name: string; price: number; durationDays: number; durationLabel: string; popular: boolean; members: number };
-
 export type Payment = {
-  id: number;
+  id: string;
   amount: number;
-  method: 'UPI AutoPay' | 'UPI' | 'Card' | 'Cash';
+  method: PayMethod;
   status: 'Paid' | 'Failed' | 'Pending';
   member: string;
-  memberId: number;
+  memberId: string;
   plan: string;
   date: string;
 };
 
-export type PaymentsPage = { collectedThisMonth: number; pendingThisMonth: number; autopayShare: number; autopayMissing: number; payments: Payment[] };
+export type PaymentsPage = {
+  collectedThisMonth: number;
+  pendingThisMonth: number;
+  autopayShare: number;
+  autopayMissing: number;
+  payments: Payment[];
+};
 
 export type Accounts = {
   month: string;
   income: number;
   membershipIncome: number;
   storeIncome: number;
-  expenses: { id: number; label: string; amount: number }[];
+  expenses: ExpenseRecord[];
   totalExpenses: number;
   profit: number;
-  revenue: { label: string; total: number }[];
+  revenue: { month: string; label: string; total: number }[];
 };
 
 export type Automation = {
-  id: number;
+  id: string;
+  gymId: string;
   key: string;
   title: string;
   trigger: string;
@@ -101,11 +186,77 @@ export type Automation = {
   sentThisMonth: number;
 };
 
-export type Product = { id: number; name: string; category: string; price: number; stock: number; sold: number; color: string };
-export type StorePage = { sales: number; orders: number; commission: number; products: Product[] };
+export type Product = {
+  id: string;
+  gymId: string;
+  name: string;
+  category: string;
+  price: number;
+  stock: number;
+  sold: number;
+  color: string;
+  active: boolean;
+};
 
-export type TenantGym = Gym & { owner: string; ownerPhone: string; members: number; totalMembers: number; health: number; joined: string };
-export type TenantDetail = TenantGym & { memberLimit: number; usage: { checkinsThisMonth: number; whatsappThisMonth: number; duesCollected: number } };
+export type StoreOrder = {
+  id: string;
+  gymId: string;
+  productId: string;
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+  totalAmount: number;
+  soldAt: string;
+};
+
+export type StorePage = {
+  sales: number;
+  orders: number;
+  commission: number;
+  products: Product[];
+  recentOrders: StoreOrder[];
+};
+
+export type SocialPost = {
+  id: string;
+  gymId: string;
+  gymName: string;
+  title: string;
+  caption: string;
+  type: 'Reel' | 'Post' | 'Story';
+  scheduledDate: string;
+  status: 'Scheduled' | 'Needs approval' | 'Editing' | 'Posted';
+  views: number;
+};
+
+export type StaffMember = {
+  id: string;
+  gymId: string;
+  name: string;
+  roleTitle: 'Manager' | 'Front desk' | 'Trainer';
+  email: string;
+  active: boolean;
+};
+
+export type PlatformConfig = {
+  socialAuto: boolean;
+  arabic: boolean;
+  marketplace: boolean;
+  whiteLabel: boolean;
+};
+
+export type TenantGym = Gym & {
+  owner: string;
+  members: number;
+  totalMembers: number;
+  health: number;
+  joined: string;
+};
+
+export type TenantDetail = TenantGym & {
+  memberLimit: number;
+  usage: { checkinsThisMonth: number; whatsappThisMonth: number; duesCollected: number };
+};
 
 export type Overview = {
   mrr: number;
@@ -121,6 +272,8 @@ export type Overview = {
   duesCollectedThisMonth: number;
   markets: { country: 'India' | 'UAE'; gyms: number; mrr: number }[];
   planMix: { plan: string; gyms: number }[];
+  mrrTrend: { label: string; total: number }[];
+  revenueMix: { label: string; value: number; color: string }[];
   topGyms: TenantGym[];
   atRisk: TenantGym[];
 };

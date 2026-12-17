@@ -22,9 +22,8 @@ export default function AdminLayout() {
 
   if (!ready) return <Loading />;
   if (!me) return <Navigate to="/login" replace />;
-  if (me.role === 'super_admin' && !actingGym) return <Navigate to="/super" replace />;
-  if (me.role === 'owner' && me.needsGym) return <Navigate to="/onboarding" replace />;
-  if (me.role === 'member') return <Navigate to="/login" replace />;
+  if (me.role === 'super_admin' && !actingGym && !me.gym) return <Navigate to="/super" replace />;
+  if (me.needsGym) return <Navigate to="/onboarding" replace />;
 
   const showTabs = TAB_PATHS.has(pathname);
 

@@ -1,30 +1,63 @@
 import { useState } from 'react';
-import { Plus, Users } from 'lucide-react';
+import { Plus, Star, Trash2, Users } from 'lucide-react';
 import { colors, money, space } from '@/theme';
 import { Badge, Button, Card, ErrorState, Field, Loading, Notice, PageHeader, Progress, RowView, Screen, T } from '@/components/ui';
-import { api } from '@/lib/api';
-import { useApi } from '@/lib/useApi';
+import { createPlan, deletePlan, fetchPlans, setPopularPlan } from '@/lib/firestoreApi';
+import { planInputSchema } from '@/lib/gymMath';
 import { useSession } from '@/lib/session';
 import type { Plan } from '@/lib/types';
+import { useQuery } from '@/lib/useQuery';
 
 export default function Plans() {
   const { me } = useSession();
+  const gymId = me?.gym?.id ?? null;
   const cur = me?.gym?.currency ?? 'INR';
-  const { data: plans, error, loading, reload, setData } = useApi<Plan[]>('/gym/plans');
+  const { data: plans, error, loading, reload, setData } = useQuery<Plan[]>(gymId ? () => fetchPlans(gymId) : null, [gymId]);
   const [adding, setAdding] = useState(false);
   const [f, setF] = useState({ name: '', price: '', days: '30', label: '1 month' });
   const [msg, setMsg] = useState<string | null>(null);
 
   if (!plans && loading) return <Loading />;
-  if (!plans) return <ErrorState message={error ?? 'Could not load'} onRetry={reload} />;
+  if (!plans) return <ErrorState message={error ?? 'Could not load plans'} onRetry={() => void reload()} />;
   const total = plans.reduce((a, p) => a + p.members, 0);
 
   async function save() {
+    if (!gymId) return;
     setMsg(null);
+    const parsed = planInputSchema.safeParse({
+      name: f.name,
+      price: Number(f.price),
+      durationDays: Number(f.days),
+      durationLabel: f.label,
+    });
+    if (!parsed.success) {
+      setMsg(parsed.error.issues.map((i) => i.message).join('\n'));
+      return;
+    }
     try {
-      setData(await api<Plan[]>('/gym/plans', { method: 'POST', body: { name: f.name, price: Number(f.price), durationDays: Number(f.days), durationLabel: f.label } }));
+      setData(await createPlan(gymId, parsed.data));
       setAdding(false);
       setF({ name: '', price: '', days: '30', label: '1 month' });
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  }
+
+  async function markPopular(planId: string) {
+    if (!gymId) return;
+    setMsg(null);
+    try {
+      setData(await setPopularPlan(gymId, planId));
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  }
+
+  async function remove(planId: string) {
+    if (!gymId) return;
+    setMsg(null);
+    try {
+      setData(await deletePlan(gymId, planId));
     } catch (e) {
       setMsg((e as Error).message);
     }
@@ -53,6 +86,7 @@ export default function Plans() {
           <Button label="Save plan" variant="dark" small onPress={() => void save()} />
         </Card>
       ) : null}
+      {msg && !adding ? <Notice text={msg} /> : null}
       {plans.map((p) => (
         <Card key={p.id} dark={p.popular} style={{ gap: 12 }}>
           <RowView style={{ justifyContent: 'space-between' }}>
@@ -71,11 +105,38 @@ export default function Plans() {
               {money(p.price, cur)}
             </T>
           </RowView>
-          <RowView gap={6}>
-            <Users size={14} color={p.popular ? colors.faint : colors.muted} />
-            <T size={12} color={p.popular ? colors.faint : colors.muted}>
-              {p.members} active members
-            </T>
+          <RowView style={{ justifyContent: 'space-between' }}>
+            <RowView gap={6}>
+              <Users size={14} color={p.popular ? colors.faint : colors.muted} />
+              <T size={12} color={p.popular ? colors.faint : colors.muted}>
+                {p.members} active members
+              </T>
+            </RowView>
+            <RowView gap={6}>
+              {!p.popular ? (
+                <button
+                  type="button"
+                  onClick={() => void markPopular(p.id)}
+                  className="cursor-pointer bg-transparent border-none flex items-center gap-1 p-1"
+                  aria-label={`Mark ${p.name} as popular`}
+                >
+                  <Star size={14} color={colors.violet} />
+                  <T size={12} weight="bold" color={colors.violet}>
+                    Set popular
+                  </T>
+                </button>
+              ) : null}
+              {p.members === 0 && plans.length > 1 ? (
+                <button
+                  type="button"
+                  onClick={() => void remove(p.id)}
+                  className="cursor-pointer bg-transparent border-none p-1"
+                  aria-label={`Delete ${p.name}`}
+                >
+                  <Trash2 size={15} color={p.popular ? colors.faint : colors.muted} />
+                </button>
+              ) : null}
+            </RowView>
           </RowView>
           <Progress value={total ? p.members / total : 0} color={p.popular ? colors.lime : colors.ink} track={p.popular ? colors.ink3 : '#E9EBF0'} />
         </Card>

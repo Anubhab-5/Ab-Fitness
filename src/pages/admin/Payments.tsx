@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CreditCard, IndianRupee, Lock, Plus, RefreshCw, Smartphone, Wallet, Zap } from 'lucide-react';
+import { Check, CreditCard, IndianRupee, Lock, Plus, RefreshCw, Smartphone, Trash2, Wallet, Zap } from 'lucide-react';
 import { colors, compactMoney, money, space } from '@/theme';
 import { Avatar, Badge, BarChart, Button, Card, ErrorState, Field, IconTile, ListRow, Loading, Notice, Progress, RowView, Screen, SectionTitle, Segmented, StatCard, T } from '@/components/ui';
-import { api } from '@/lib/api';
-import { useApi } from '@/lib/useApi';
+import { createExpense, fetchAccounts, fetchPaymentsPage, markPaymentPaid, removeExpense } from '@/lib/firestoreApi';
+import { expenseInputSchema } from '@/lib/gymMath';
 import { useSession } from '@/lib/session';
-import type { Accounts, PaymentsPage } from '@/lib/types';
+import type { Accounts, Gym, PaymentsPage } from '@/lib/types';
+import { useQuery } from '@/lib/useQuery';
 
 const TABS = ['Payments', 'Accounts'] as const;
 const methodIcon = { 'UPI AutoPay': Zap, UPI: Smartphone, Card: CreditCard, Cash: IndianRupee } as const;
@@ -17,7 +18,8 @@ export default function Payments() {
   const navigate = useNavigate();
   const { me } = useSession();
   const [tab, setTab] = useState<(typeof TABS)[number]>('Payments');
-  const cur = me?.gym?.currency ?? 'INR';
+  const gym = me?.gym ?? null;
+  if (!gym) return <Loading />;
   const canSeeAccounts = me?.role !== 'staff';
 
   return (
@@ -36,16 +38,29 @@ export default function Payments() {
 
       <Segmented options={TABS} value={tab} onChange={setTab} />
 
-      {tab === 'Payments' ? <PaymentsTab cur={cur} /> : canSeeAccounts ? <AccountsTab cur={cur} /> : <StaffLocked />}
+      {tab === 'Payments' ? <PaymentsTab gym={gym} /> : canSeeAccounts ? <AccountsTab gym={gym} /> : <StaffLocked />}
     </Screen>
   );
 }
 
-function PaymentsTab({ cur }: { cur: 'INR' | 'AED' }) {
+function PaymentsTab({ gym }: { gym: Gym }) {
   const navigate = useNavigate();
-  const { data, error, loading, reload } = useApi<PaymentsPage>('/gym/payments');
+  const cur = gym.currency;
+  const { data, error, loading, reload, setData } = useQuery<PaymentsPage>(() => fetchPaymentsPage(gym.id), [gym.id]);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
   if (!data && loading) return <Loading />;
-  if (!data) return <ErrorState message={error ?? 'Could not load'} onRetry={reload} />;
+  if (!data) return <ErrorState message={error ?? 'Could not load payments'} onRetry={() => void reload()} />;
+
+  async function settle(paymentId: string) {
+    setBusyId(paymentId);
+    try {
+      setData(await markPaymentPaid(gym.id, paymentId, 'Cash'));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
     <>
       <RowView gap={12} wrap>
@@ -67,60 +82,101 @@ function PaymentsTab({ cur }: { cur: 'INR' | 'AED' }) {
         </RowView>
         <Progress value={data.autopayShare} color={colors.lime} track={colors.ink3} />
         <T size={12} color={colors.faint}>
-          {data.autopayMissing} active members still pay by hand
+          {data.autopayMissing} active members pay manually
         </T>
       </Card>
 
       <SectionTitle title="Recent payments" />
       <Card padded={false} style={{ paddingLeft: space.lg, paddingRight: space.lg, paddingTop: 4, paddingBottom: 4 }}>
-        {data.payments.map((p, i) => {
-          const Icon = methodIcon[p.method];
-          return (
-            <ListRow
-              key={p.id}
-              last={i === data.payments.length - 1}
-              left={<Avatar name={p.member} size={40} />}
-              title={p.member}
-              subtitle={`${p.plan} · ${p.date}`}
-              onPress={() => navigate(`/admin/member/${p.memberId}`)}
-              right={
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-                  <T size={14} weight="extrabold" color={p.status === 'Failed' ? colors.red : colors.text}>
-                    {money(p.amount, cur)}
-                  </T>
-                  <RowView gap={4}>
-                    <Icon size={12} color={colors.muted} />
-                    <Badge label={p.status === 'Paid' ? p.method : p.status} tone={statusToneMap[p.status]} small />
-                  </RowView>
-                </div>
-              }
-            />
-          );
-        })}
+        {data.payments.length === 0 ? (
+          <T color={colors.muted} align="center" style={{ paddingTop: 20, paddingBottom: 20 }}>
+            No payments recorded yet.
+          </T>
+        ) : (
+          data.payments.map((p, i) => {
+            const Icon = methodIcon[p.method];
+            return (
+              <ListRow
+                key={p.id}
+                last={i === data.payments.length - 1}
+                left={<Avatar name={p.member} size={40} />}
+                title={p.member}
+                subtitle={`${p.plan} · ${p.date}`}
+                onPress={() => navigate(`/admin/member/${p.memberId}`)}
+                right={
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+                    <T size={14} weight="extrabold" color={p.status === 'Failed' ? colors.red : colors.text}>
+                      {money(p.amount, cur)}
+                    </T>
+                    <RowView gap={6}>
+                      <Icon size={12} color={colors.muted} />
+                      <Badge label={p.status === 'Paid' ? p.method : p.status} tone={statusToneMap[p.status]} small />
+                      {p.status !== 'Paid' ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void settle(p.id);
+                          }}
+                          className="cursor-pointer border-none"
+                          aria-label={`Mark payment for ${p.member} as paid`}
+                          style={{
+                            backgroundColor: colors.ink,
+                            color: colors.lime,
+                            borderRadius: 99,
+                            padding: '3px 8px',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 3,
+                          }}
+                        >
+                          <Check size={11} />
+                          {busyId === p.id ? 'Saving' : 'Mark paid'}
+                        </button>
+                      ) : null}
+                    </RowView>
+                  </div>
+                }
+              />
+            );
+          })
+        )}
       </Card>
     </>
   );
 }
 
-function AccountsTab({ cur }: { cur: 'INR' | 'AED' }) {
-  const { data, error, loading, reload, setData } = useApi<Accounts>('/gym/accounts');
+function AccountsTab({ gym }: { gym: Gym }) {
+  const cur = gym.currency;
+  const { data, error, loading, reload, setData } = useQuery<Accounts>(() => fetchAccounts(gym), [gym.id, gym.plan]);
   const [label, setLabel] = useState('');
   const [amount, setAmount] = useState('');
   const [adding, setAdding] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   if (!data && loading) return <Loading />;
-  if (!data) return <ErrorState message={error ?? 'Could not load'} onRetry={reload} />;
+  if (!data) return <ErrorState message={error ?? 'Could not load accounts'} onRetry={() => void reload()} />;
 
   async function addExpense() {
     setMsg(null);
+    const parsed = expenseInputSchema.safeParse({ label, amount: Number(amount) });
+    if (!parsed.success) {
+      setMsg(parsed.error.issues.map((i) => i.message).join('\n'));
+      return;
+    }
     try {
-      setData(await api<Accounts>('/gym/expenses', { method: 'POST', body: { label, amount: Number(amount) } }));
+      setData(await createExpense(gym, parsed.data));
       setLabel('');
       setAmount('');
       setAdding(false);
     } catch (e) {
       setMsg((e as Error).message);
     }
+  }
+
+  async function deleteExp(id: string) {
+    setData(await removeExpense(gym, id));
   }
 
   const margin = data.income ? Math.round((data.profit / data.income) * 100) : 0;
@@ -150,7 +206,7 @@ function AccountsTab({ cur }: { cur: 'INR' | 'AED' }) {
           ))}
         </RowView>
         <T size={12} color={colors.muted}>
-          Memberships {compactMoney(data.membershipIncome, cur)} · Store (after Uplift’s 6%) {compactMoney(data.storeIncome, cur)}
+          Memberships {compactMoney(data.membershipIncome, cur)} · Store net {compactMoney(data.storeIncome, cur)}
         </T>
       </Card>
 
@@ -180,9 +236,19 @@ function AccountsTab({ cur }: { cur: 'INR' | 'AED' }) {
                 <T size={14} weight="semibold">
                   {e.label}
                 </T>
-                <T size={14} weight="bold">
-                  {money(e.amount, cur)}
-                </T>
+                <RowView gap={10}>
+                  <T size={14} weight="bold">
+                    {money(e.amount, cur)}
+                  </T>
+                  <button
+                    type="button"
+                    aria-label={`Delete expense ${e.label}`}
+                    onClick={() => void deleteExp(e.id)}
+                    className="cursor-pointer bg-transparent border-none p-1"
+                  >
+                    <Trash2 size={15} color={colors.muted} />
+                  </button>
+                </RowView>
               </RowView>
               <Progress value={data.totalExpenses ? e.amount / data.totalExpenses : 0} color={colors.violet} />
             </div>

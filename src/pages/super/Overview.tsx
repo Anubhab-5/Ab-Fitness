@@ -1,20 +1,23 @@
 import { useNavigate } from 'react-router-dom';
-import { Bell, Building2, CheckCircle2, MessageCircle, ShoppingBag, TriangleAlert, Users } from 'lucide-react';
+import { Bell, Building2, CheckCircle2, MessageCircle, Plus, ShoppingBag, TriangleAlert, Users } from 'lucide-react';
 import { colors, compactInr, radius, space } from '@/theme';
-import { AreaChart, Avatar, Card, ErrorState, IconBtn, ListRow, Loading, RowView, Screen, SectionTitle, StatCard, T } from '@/components/ui';
+import { AreaChart, Avatar, Button, Card, ErrorState, IconBtn, ListRow, Loading, RowView, Screen, SectionTitle, StatCard, T } from '@/components/ui';
 import { Logo } from '@/components/Logo';
 import { TenantCard } from '@/components/TenantCard';
-import { platformMrrTrend, systemHealth } from '@/data/mock';
-import { useApi } from '@/lib/useApi';
+import { fetchSuperOverview } from '@/lib/firestoreApi';
+import { useSession } from '@/lib/session';
+import { useQuery } from '@/lib/useQuery';
 import type { Overview } from '@/lib/types';
 
 export default function SuperOverview() {
   const navigate = useNavigate();
-  const { data: o, error, loading, reload } = useApi<Overview>('/super/overview');
-  if (!o && loading) return <Loading dark />;
-  if (!o) return <ErrorState dark message={error ?? 'Could not load'} onRetry={reload} />;
+  const { me } = useSession();
+  const { data: o, error, loading, reload } = useQuery<Overview>(fetchSuperOverview, []);
 
-  const trend = [...platformMrrTrend.slice(0, -1).map((v) => (v / platformMrrTrend[platformMrrTrend.length - 1]) * o.mrr), o.mrr];
+  if (!o && loading) return <Loading dark />;
+  if (!o) return <ErrorState dark message={error ?? 'Could not load overview'} onRetry={() => void reload()} />;
+
+  const trend = o.mrrTrend.map((m) => m.total);
 
   return (
     <Screen dark>
@@ -26,8 +29,9 @@ export default function SuperOverview() {
           </T>
         </div>
         <RowView gap={10}>
-          <IconBtn icon={Bell} dark badge onPress={() => navigate('/super/ops')} />
-          <Avatar name="Uplift Admin" size={42} ring={colors.violet} />
+          <IconBtn icon={Plus} ariaLabel="Create gym" dark onPress={() => navigate('/onboarding')} />
+          <IconBtn icon={Bell} ariaLabel="Open operations queue" dark badge={o.pastDue > 0} onPress={() => navigate('/super/ops')} />
+          <Avatar name={me?.name || 'Uplift Admin'} size={42} ring={colors.violet} />
         </RowView>
       </RowView>
 
@@ -50,7 +54,7 @@ export default function SuperOverview() {
             </T>
           </RowView>
           <T size={12} color={colors.faint}>
-            ARR run-rate {compactInr(o.arr)} · ARPA ₹{o.arpa.toLocaleString('en-IN')} · UAE shown in ₹
+            ARR run-rate {compactInr(o.arr)} · ARPA ₹{o.arpa.toLocaleString('en-IN')} · {o.gyms} gym{o.gyms === 1 ? '' : 's'}
           </T>
           <AreaChart data={trend} height={100} id="mrr" />
         </div>
@@ -58,7 +62,7 @@ export default function SuperOverview() {
 
       <RowView gap={12} wrap>
         <StatCard dark label="Gyms on Uplift" value={String(o.gyms)} icon={Building2} />
-        <StatCard dark label="Members managed" value={o.membersManaged.toLocaleString('en-IN')} icon={Users} />
+        <StatCard dark label="Active members" value={o.membersManaged.toLocaleString('en-IN')} icon={Users} />
       </RowView>
       <RowView gap={12} wrap>
         <StatCard dark label="Store GMV, all time" value={compactInr(o.storeGmv)} icon={ShoppingBag} />
@@ -74,7 +78,7 @@ export default function SuperOverview() {
               {compactInr(m.mrr)}
             </T>
             <T size={12} color={colors.faint}>
-              {m.country} · {m.gyms} gyms
+              {m.country} · {m.gyms} gym{m.gyms === 1 ? '' : 's'}
             </T>
           </Card>
         ))}
@@ -89,32 +93,61 @@ export default function SuperOverview() {
         </RowView>
         <ListRow dark title={`${o.pastDue} gym${o.pastDue === 1 ? '' : 's'} past due`} subtitle="Payment to Uplift is overdue" chevron onPress={() => navigate('/super/gyms')} />
         <ListRow dark title={`${o.trials} on free trial`} subtitle="Follow up before the trial ends" chevron onPress={() => navigate('/super/gyms')} />
-        <ListRow dark last title={`${o.atRisk.length} gyms with low health`} subtitle={o.atRisk.map((g) => g.name).join(', ') || 'None'} chevron onPress={() => navigate('/super/gyms')} />
+        <ListRow
+          dark
+          last
+          title={`${o.atRisk.length} gym${o.atRisk.length === 1 ? '' : 's'} with low health`}
+          subtitle={o.atRisk.map((g) => g.name).join(', ') || 'None'}
+          chevron
+          onPress={() => navigate('/super/gyms')}
+        />
       </Card>
 
       <SectionTitle title="Top gyms by revenue" action="All gyms" onAction={() => navigate('/super/gyms')} dark />
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {o.topGyms.map((g) => (
-          <TenantCard key={g.id} g={g} />
-        ))}
-      </div>
+      {o.topGyms.length === 0 ? (
+        <Card dark style={{ gap: 12, alignItems: 'center', textAlign: 'center' }}>
+          <Building2 size={28} color={colors.faint} />
+          <T size={16} weight="bold" color={colors.white} align="center">
+            No gyms on Uplift yet
+          </T>
+          <T size={13} color={colors.faint} align="center">
+            Create your first gym workspace to track revenue, members, and store activity here.
+          </T>
+          <Button label="Create a gym" icon={Plus} small onPress={() => navigate('/onboarding')} />
+        </Card>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {o.topGyms.map((g) => (
+            <TenantCard key={g.id} g={g} />
+          ))}
+        </div>
+      )}
 
-      <SectionTitle title="System" dark />
+      <SectionTitle title="Platform status" dark />
       <Card dark padded={false} style={{ paddingLeft: space.lg, paddingRight: space.lg, paddingTop: 4, paddingBottom: 4 }}>
-        {systemHealth.map((s, i) => (
-          <ListRow
-            key={s.label}
-            dark
-            last={i === systemHealth.length - 1}
-            left={s.ok ? <CheckCircle2 size={18} color={colors.lime} /> : <TriangleAlert size={18} color={colors.amber} />}
-            title={s.label}
-            right={
-              <T size={14} weight="bold" color={colors.white}>
-                {s.value}
-              </T>
-            }
-          />
-        ))}
+        <ListRow
+          dark
+          left={<CheckCircle2 size={18} color={colors.lime} />}
+          title="Cloud Firestore"
+          right={<T size={14} weight="bold" color={colors.white}>Connected</T>}
+        />
+        <ListRow
+          dark
+          left={<CheckCircle2 size={18} color={colors.lime} />}
+          title="Member dues collected (month)"
+          right={<T size={14} weight="bold" color={colors.white}>{compactInr(o.duesCollectedThisMonth)}</T>}
+        />
+        <ListRow
+          dark
+          last
+          left={o.pastDue + o.suspended > 0 ? <TriangleAlert size={18} color={colors.amber} /> : <CheckCircle2 size={18} color={colors.lime} />}
+          title="Gyms needing billing attention"
+          right={
+            <T size={14} weight="bold" color={colors.white}>
+              {o.pastDue + o.suspended}
+            </T>
+          }
+        />
       </Card>
     </Screen>
   );

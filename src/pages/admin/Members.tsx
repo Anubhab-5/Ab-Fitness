@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Flame, Plus, Upload, Zap } from 'lucide-react';
+import { Download, Flame, Plus, Zap } from 'lucide-react';
 import { colors, money, radius, space } from '@/theme';
-import { Avatar, Badge, Card, Chips, ErrorState, IconBtn, Loading, RowView, Screen, SearchBar, T } from '@/components/ui';
-import { statusTone } from '@/data/mock';
-import { useApi } from '@/lib/useApi';
+import { Avatar, Badge, Button, Card, Chips, ErrorState, IconBtn, Loading, RowView, Screen, SearchBar, T } from '@/components/ui';
+import { exportGymCsv, fetchMembersPage } from '@/lib/firestoreApi';
+import { statusTone } from '@/lib/gymMath';
 import { useSession } from '@/lib/session';
 import type { MemberCard, MemberStatus } from '@/lib/types';
+import { useQuery } from '@/lib/useQuery';
 
 type MembersPage = { counts: Record<MemberStatus, number>; total: number; members: MemberCard[] };
 
@@ -15,23 +16,36 @@ const FILTERS = ['All', 'Active', 'Due soon', 'Overdue', 'Expired', 'Frozen'] as
 export default function Members() {
   const navigate = useNavigate();
   const { me } = useSession();
+  const gymId = me?.gym?.id ?? null;
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('All');
 
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(q.trim()), 300);
+    const t = setTimeout(() => setDebounced(q.trim()), 250);
     return () => clearTimeout(t);
   }, [q]);
 
-  const params = new URLSearchParams();
-  if (debounced) params.set('q', debounced);
-  if (filter !== 'All') params.set('status', filter);
-  const { data, error, loading, reload } = useApi<MembersPage>(`/gym/members?${params.toString()}`);
+  const { data, error, loading, reload } = useQuery<MembersPage>(
+    gymId ? () => fetchMembersPage(gymId, { q: debounced, status: filter }) : null,
+    [gymId, debounced, filter],
+  );
   const cur = me?.gym?.currency ?? 'INR';
 
+  async function handleExport() {
+    if (!gymId) return;
+    const csv = await exportGymCsv(gymId);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(me?.gym?.name || 'gym').toLowerCase().replace(/\s+/g, '-')}-members.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   if (!data && loading) return <Loading />;
-  if (!data) return <ErrorState message={error ?? 'Could not load'} onRetry={reload} />;
+  if (!data) return <ErrorState message={error ?? 'Could not load members'} onRetry={() => void reload()} />;
   const list = data.members;
   const count = (s: MemberStatus) => data.counts[s];
 
@@ -47,7 +61,7 @@ export default function Members() {
               {data.counts.Active + data.counts['Due soon']} active · {data.counts['Due soon']} due this week
             </T>
           </div>
-          <IconBtn icon={Upload} onPress={() => navigate('/admin/add-member')} />
+          <IconBtn icon={Download} ariaLabel="Export members CSV" onPress={() => void handleExport()} />
         </RowView>
 
         <RowView gap={10}>
@@ -119,9 +133,12 @@ export default function Members() {
             </T>
           ) : null}
           {list.length === 0 ? (
-            <T color={colors.muted} align="center" style={{ marginTop: space.xl }}>
-              No members match.
-            </T>
+            <Card style={{ alignItems: 'center', gap: 10, paddingTop: 28, paddingBottom: 28 }}>
+              <T color={colors.muted} align="center">
+                {q || filter !== 'All' ? 'No members match your filter.' : 'No members yet. Add your first gym member or import a CSV.'}
+              </T>
+              {!q && filter === 'All' ? <Button label="Add member" icon={Plus} small variant="dark" onPress={() => navigate('/admin/add-member')} /> : null}
+            </Card>
           ) : null}
         </div>
       </Screen>

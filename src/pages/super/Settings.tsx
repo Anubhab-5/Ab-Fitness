@@ -1,20 +1,38 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LogOut } from 'lucide-react';
-import { colors, space } from '@/theme';
-import { Button, Card, ListRow, RowView, Screen, SectionTitle, T, Toggle } from '@/components/ui';
+import { CheckCircle2, LogOut } from 'lucide-react';
+import { colors, inr, space } from '@/theme';
+import { Button, Card, ErrorState, IconTile, ListRow, Loading, Notice, RowView, Screen, SectionTitle, T, Toggle } from '@/components/ui';
+import { fetchPlatformConfig, updatePlatformConfig } from '@/lib/firestoreApi';
+import { PLAN_CATALOG } from '@/lib/gymMath';
 import { useSession } from '@/lib/session';
+import { useQuery } from '@/lib/useQuery';
+import type { PlatformConfig } from '@/lib/types';
 
-const pricing = [
-  { plan: 'Starter', inr: '₹999', aed: 'AED 199', limit: '150 members' },
-  { plan: 'Growth', inr: '₹2,499', aed: 'AED 449', limit: '600 members' },
-  { plan: 'Pro', inr: '₹4,999', aed: 'AED 899', limit: 'Unlimited' },
-];
+const PLANS = ['Starter', 'Growth', 'Pro'] as const;
 
 export default function SuperSettings() {
   const navigate = useNavigate();
   const { signOut } = useSession();
-  const [flags, setFlags] = useState({ socialAuto: true, arabic: true, marketplace: true, whiteLabel: false });
+  const { data: flags, error, loading, reload, setData } = useQuery<PlatformConfig>(fetchPlatformConfig, []);
+  const [notice, setNotice] = useState<{ text: string; tone: 'green' | 'red' } | null>(null);
+
+  if (!flags && loading) return <Loading dark />;
+  if (!flags) return <ErrorState dark message={error ?? 'Could not load settings'} onRetry={() => void reload()} />;
+
+  async function toggleFlag(key: keyof PlatformConfig, value: boolean) {
+    if (!flags) return;
+    const next = { ...flags, [key]: value };
+    setData(next);
+    setNotice(null);
+    try {
+      await updatePlatformConfig(next);
+      setNotice({ text: 'Platform setting saved.', tone: 'green' });
+    } catch (e) {
+      setData(flags);
+      setNotice({ text: (e as Error).message, tone: 'red' });
+    }
+  }
 
   return (
     <Screen dark>
@@ -22,38 +40,44 @@ export default function SuperSettings() {
         Platform settings
       </T>
 
-      <SectionTitle title="Subscription plans" action="Edit" dark />
+      {notice ? <Notice text={notice.text} tone={notice.tone} /> : null}
+
+      <SectionTitle title="Subscription plans" dark />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {pricing.map((p) => (
-          <Card dark key={p.plan} style={{ gap: 4 }}>
-            <RowView style={{ justifyContent: 'space-between' }}>
-              <T size={16} weight="extrabold" color={colors.white}>
-                {p.plan}
-              </T>
-              <T size={12} color={colors.faint}>
-                {p.limit}
-              </T>
-            </RowView>
-            <RowView gap={16}>
-              <T size={14} color={colors.lime} weight="bold">
-                🇮🇳 {p.inr}/mo
-              </T>
-              <T size={14} color={colors.white} weight="bold">
-                🇦🇪 {p.aed}/mo
-              </T>
-            </RowView>
-          </Card>
-        ))}
+        {PLANS.map((plan) => {
+          const inSpec = PLAN_CATALOG.INR[plan];
+          const aeSpec = PLAN_CATALOG.AED[plan];
+          return (
+            <Card dark key={plan} style={{ gap: 4 }}>
+              <RowView style={{ justifyContent: 'space-between' }}>
+                <T size={16} weight="extrabold" color={colors.white}>
+                  {plan}
+                </T>
+                <T size={12} color={colors.faint}>
+                  {inSpec.limit ? `${inSpec.limit} members` : 'Unlimited members'}
+                </T>
+              </RowView>
+              <RowView gap={16}>
+                <T size={14} color={colors.lime} weight="bold">
+                  🇮🇳 {inr(inSpec.price)}/mo
+                </T>
+                <T size={14} color={colors.white} weight="bold">
+                  🇦🇪 AED {aeSpec.price}/mo
+                </T>
+              </RowView>
+            </Card>
+          );
+        })}
       </div>
 
       <SectionTitle title="Feature flags" dark />
       <Card dark padded={false} style={{ paddingLeft: space.lg, paddingRight: space.lg, paddingTop: 4, paddingBottom: 4 }}>
         {(
           [
-            ['socialAuto', 'Social Auto (AI-only tier)', 'AI edits and posts with no human check'],
-            ['arabic', 'Arabic + right-to-left', 'For UAE gyms'],
-            ['marketplace', 'Marketplace', 'Gym stores with split payments'],
-            ['whiteLabel', 'White-label apps', 'Gym-branded store apps'],
+            ['socialAuto', 'Social Auto (AI-only tier)', 'AI drafts and scheduling workflows for gyms'],
+            ['arabic', 'Arabic + right-to-left', 'Localization support for UAE gyms'],
+            ['marketplace', 'Marketplace', 'Gym merchandise storefronts and order tracking'],
+            ['whiteLabel', 'White-label apps', 'Custom gym-branded storefront mode'],
           ] as const
         ).map(([k, title, sub], i, arr) => (
           <ListRow
@@ -62,17 +86,32 @@ export default function SuperSettings() {
             last={i === arr.length - 1}
             title={title}
             subtitle={sub}
-            right={<Toggle value={flags[k]} onChange={(v) => setFlags((f) => ({ ...f, [k]: v }))} />}
+            right={<Toggle ariaLabel={title} value={flags[k]} onChange={(v) => void toggleFlag(k, v)} />}
           />
         ))}
       </Card>
 
-      <SectionTitle title="Integrations" dark />
+      <SectionTitle title="Platform services" dark />
       <Card dark padded={false} style={{ paddingLeft: space.lg, paddingRight: space.lg, paddingTop: 4, paddingBottom: 4 }}>
-        <ListRow dark title="Meta (WhatsApp + Instagram)" subtitle="Business verified · App Review approved" chevron onPress={() => {}} />
-        <ListRow dark title="Razorpay (India)" subtitle="Route + Subscriptions live" chevron onPress={() => {}} />
-        <ListRow dark title="UAE payment gateway" subtitle="Cards, Apple Pay, Tabby" chevron onPress={() => {}} />
-        <ListRow dark last title="Claude API (AI editing + assistant)" subtitle="Spend cap per gym: ₹300/mo" chevron onPress={() => {}} />
+        <ListRow
+          dark
+          left={<IconTile icon={CheckCircle2} tone="green" size={34} />}
+          title="Firebase Authentication"
+          subtitle="Google Sign-In active"
+        />
+        <ListRow
+          dark
+          left={<IconTile icon={CheckCircle2} tone="green" size={34} />}
+          title="Cloud Firestore"
+          subtitle="Multi-tenant gym database & security rules deployed"
+        />
+        <ListRow
+          dark
+          last
+          left={<IconTile icon={CheckCircle2} tone="green" size={34} />}
+          title="WhatsApp deep links"
+          subtitle="Click-to-chat member renewal reminders enabled"
+        />
       </Card>
 
       <Button label="Log out" icon={LogOut} variant="outlineDark" full onPress={() => void signOut().then(() => navigate('/login', { replace: true }))} />
