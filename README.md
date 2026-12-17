@@ -1,11 +1,12 @@
-<div align="center">
+# Uplift
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Gym management on autopilot — members, payments, WhatsApp reminders, Instagram content calendar, and gym store in one web application.
 
-  <h1>Built with AI Studio</h2>
+## Tech Stack
+- **Frontend**: React, TypeScript, Vite, React Router, Tailwind CSS, Lucide icons
+- **Backend**: Express (`server.ts`) with in-memory seeded data store (`server/store.ts`)
 
-  <p>The fastest path from prompt to production with Gemini.</p>
-
-  <a href="https://aistudio.google.com/apps">Start building</a>
-
-</div>
+## Running Locally
+- `npm install`
+- `npm run dev` (runs Express + Vite dev middleware on `0.0.0.0:3000`)
+- `npm run build` && `npm start`
